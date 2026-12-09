@@ -1,0 +1,16 @@
+{# One thumbnail card per job. Used by the home page and the Jobs page. #}
+{% macro job_cards(jobs_list) %}
+<div class="thumbs">
+  {% for j in jobs_list %}
+  <a class="card" href="{{ url_for('job_page', job_id=j.id) }}">
+    <img src="{{ url_for('job_image', job_id=j.id, name='thumb') }}" loading="lazy" alt="">
+    <div class="meta">
+      <span>{{ j.created.strftime("%b %d, %H:%M") }}</span>
+      {% if j.has_printed %}<span class="tag">printed</span>
+      {% elif j.has_preview %}<span class="tag">ready</span>
+      {% else %}<span>new</span>{% endif %}
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% endmacro %}

@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}Job {{ job.short_id }}{% endblock %}
+
+{% block content %}
+<div class="crumbs">
+  <a href="{{ url_for('jobs_page') }}">Jobs</a> / {{ job.short_id }}
+  · uploaded {{ job.created.strftime("%b %d, %H:%M") }}
+</div>
+
+<div class="job">
+  <!-- Left: the picture, with tabs -->
+  <section class="panel">
+    <h2>Picture</h2>
+    <div class="tabs">
+      <button type="button" data-tab="original">Original</button>
+      <button type="button" data-tab="preview" {% if not job.has_preview %}disabled title="Make a preview first"{% endif %}>Preview</button>
+      <button type="button" data-tab="printed" {% if not job.has_printed %}hidden{% endif %}>Printed</button>
+    </div>
+    <img id="view" class="view" alt="">
+    <div class="cap" id="view-cap"></div>
+
+    <div id="progress" hidden>
+      <progress id="progress-bar" max="1" value="0"></progress>
+      <div class="note" id="progress-text"></div>
+    </div>
+  </section>
+
+  <!-- Right: the steps -->
+  <div>
+    <section class="panel">
+      <h2>1. Adjust</h2>
+      <form id="preview-form" action="{{ url_for('job_preview', job_id=job.id) }}" method="post">
+        <label>Dots across <output id="x-out"></output></label>
+        <input name="x" id="x" type="range" min="20" max="300" step="10" value="{{ settings.x or 200 }}">
+        <div class="hint">More dots: more detail, longer print.</div>
+
+        <label>Dithering</label>
+        <select name="dither">
+          {% for d in dithers %}
+          <option {% if d == settings.dither %}selected{% endif %}>{{ d }}</option>
+          {% endfor %}
+        </select>
+        <div class="hint">Floyd-Steinberg looks most natural. Jarvis-Judice-Ninke is smoother but slower. Bayer is a regular pattern. Threshold is pure black / white.</div>
+
+        <label>Contrast <output id="contrast-out"></output></label>
+        <input name="contrast" id="contrast" type="range" min="-100" max="100" step="5" value="{{ settings.contrast or 0 }}">
+
+        <label>Brightness <output id="brightness-out"></output></label>
+        <input name="brightness" id="brightness" type="range" min="-100" max="100" step="5" value="{{ settings.brightness or 0 }}">
+        <div class="hint">Pen dots spread on paper, so prints come out darker than the preview. Try a little extra brightness.</div>
+
+        <div class="actions">
+          <button class="primary" id="preview-button">{{ "Update preview" if job.has_preview else "Make preview" }}</button>
+        </div>
+        <div class="note warning" id="changed" hidden>Settings changed: update the preview to see them. Printing uses the last preview.</div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>2. Print</h2>
+      {% if summary %}
+      <div class="stats">
+        <div class="stat"><div class="k">Resolution</div><div class="v">{{ settings.x }} × {{ settings.y }} dots</div></div>
+        <div class="stat"><div class="k">Dots to print</div><div class="v">{{ "{:,}".format(summary.dots) }}</div></div>
+        <div class="stat"><div class="k">Pen travel</div><div class="v">{{ (summary.travel_mm / 1000) | round(1) }} m</div></div>
+        <div class="stat"><div class="k">Estimated time</div><div class="v">{{ summary.minutes }} min</div></div>
+      </div>
+      {% elif plan_error %}
+      <div class="note warning">{{ plan_error }} Try more brightness or contrast.</div>
+      {% else %}
+      <div class="sub">Make a preview first.</div>
+      {% endif %}
+
+      <div class="actions">
+        {% if summary %}
+        <form action="{{ url_for('job_print', job_id=job.id) }}" method="post" id="print-form" {% if busy %}hidden{% endif %}>
+          <button class="primary">Print</button>
+        </form>
+        <div class="sub" id="busy-note" {% if not busy %}hidden{% endif %}>The printer is busy.</div>
+        {% endif %}
+        <form action="{{ url_for('stop') }}" method="post" id="stop-form" hidden>
+          <button class="stop">Stop</button>
+        </form>
+      </div>
+    </section>
+
+    <form action="{{ url_for('job_delete', job_id=job.id) }}" method="post"
+          onsubmit="return confirm('Delete this job and its images?')">
+      <button class="danger">Delete job</button>
+    </form>
+  </div>
+</div>
+
+<style>
+  .job{display:grid;grid-template-columns:minmax(0,3fr) minmax(260px,2fr);gap:16px;align-items:start}
+  @media(max-width:760px){.job{grid-template-columns:1fr}}
+  .tabs{display:flex;margin-bottom:-2px}
+  .tabs button{border-radius:0;padding:3px 12px;font-size:12px;margin-right:-2px}
+  .tabs button.active{background:#000;color:#fff}
+  .view{width:100%;display:block;background:#fff;border:2px solid #000;aspect-ratio:92/50;object-fit:contain}
+  .hint{font-size:11px;color:#444;margin-top:4px}
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const JOB_ID = "{{ job.id }}";
+  const HAS_PREVIEW = "{{ job.has_preview }}" === "True";
+  const IMG = {
+    original: "{{ url_for('job_image', job_id=job.id, name='original') }}",
+    preview: "{{ url_for('job_image', job_id=job.id, name='preview') }}",
+    printed: "{{ url_for('job_image', job_id=job.id, name='printed') }}",
+  };
+  const CAPTIONS = {
+    original: "Your photo as uploaded.",
+    preview: "What the printer will draw, dot for dot.",
+    printed: "Dots printed so far.",
+  };
+  const $ = id => document.getElementById(id);
+
+  // --- Image tabs ---
+  let current = null;
+  function show(tab) {
+    current = tab;
+    document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+    $("view").src = IMG[tab] + "?t=" + Date.now();  // ?t= skips the browser cache
+    $("view-cap").textContent = CAPTIONS[tab];
+  }
+  document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => show(b.dataset.tab)));
+  show(HAS_PREVIEW ? "preview" : "original");
+
+  // --- Slider values next to their labels ---
+  for (const id of ["x", "contrast", "brightness"]) {
+    const update = () => $(id + "-out").textContent = $(id).value;
+    $(id).addEventListener("input", update);
+    update();
+  }
+
+  // --- Warn when settings change after a preview, and show "working" ---
+  if (HAS_PREVIEW) {
+    $("preview-form").addEventListener("input", () => $("changed").hidden = false);
+  }
+  $("preview-form").addEventListener("submit", () => {
+    $("preview-button").disabled = true;
+    $("preview-button").textContent = "Working…";
+  });
+
+  // --- Live print progress (called by the status check in base.html) ---
+  let switchedToPrinted = false;
+  window.onStatus = s => {
+    const busy = s.state === "printing";
+    if ($("print-form")) $("print-form").hidden = busy;
+    if ($("busy-note")) $("busy-note").hidden = !(busy && s.job_id !== JOB_ID);
+    if (s.job_id !== JOB_ID) return;
+
+    // The first time we see this job printing, switch to the Printed view.
+    const printedTab = document.querySelector('[data-tab="printed"]');
+    printedTab.hidden = false;
+    if (busy && !switchedToPrinted) { switchedToPrinted = true; show("printed"); }
+    if (current === "printed" && busy) $("view").src = IMG.printed + "?t=" + Date.now();
+
+    $("progress").hidden = false;
+    $("progress-bar").value = s.dots_total ? s.dots_done / s.dots_total : 0;
+    $("progress-text").textContent =
+      `${s.state}: ${s.dots_done.toLocaleString()} of ${s.dots_total.toLocaleString()} dots. ${s.message}`;
+    $("stop-form").hidden = !busy;
+  };
+</script>
+{% endblock %}

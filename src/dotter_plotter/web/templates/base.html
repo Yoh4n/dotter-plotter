@@ -1,0 +1,147 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}Dotter Plotter{% endblock %} · Dotter Plotter</title>
+  <style>
+    /* 1-bit, classic-Mac look: black ink, white paper, dither patterns for "grays". */
+    :root{
+      /* Tiny SVG tiles: each black square is one screen pixel of the pattern. */
+      --d12:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3C/svg%3E");
+      --d25:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3C/svg%3E");
+      --d50:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E");
+      --stripes:repeating-linear-gradient(#000 0 1px,#fff 1px 3px);
+    }
+    *{box-sizing:border-box}
+    body{margin:0;color:#000;background:#fff var(--d12);font:13px/1.5 Monaco,"DejaVu Sans Mono",Menlo,"Courier New",monospace}
+    a{color:#000}
+    h1{font-size:14px;margin:0 0 6px}
+    h2{font-size:13px;margin:0 0 10px}
+    [hidden]{display:none!important}
+
+    /* Menu bar */
+    nav{display:flex;flex-wrap:wrap;align-items:center;padding:0 12px;background:#fff;border-bottom:2px solid #000;position:sticky;top:0;z-index:1}
+    nav .brand{display:flex;align-items:center;gap:8px;font-weight:700;color:#000;text-decoration:none;padding:8px 14px 8px 0}
+    .logo{width:18px;height:18px;border-radius:50%;border:2px solid #000;background:#fff var(--d50)}
+    nav .link{color:#000;text-decoration:none;padding:8px 12px}
+    nav .link:hover,nav .link.active{background:#000;color:#fff}
+    nav .spacer{flex:1}
+    .badge{border:2px solid #000;padding:1px 8px;margin:6px 0;color:#000;background:#fff;text-decoration:none;white-space:nowrap}
+    .badge.printing{background:#000;color:#fff}
+    .badge.printing::after{content:"▮";margin-left:6px;animation:blink 1s steps(1) infinite}
+    .badge.done::before{content:"✓ "}
+    .badge.error::before,.badge.stopped::before{content:"! ";font-weight:700}
+    @keyframes blink{50%{opacity:0}}
+
+    main{max-width:1000px;margin:auto;padding:22px 16px}
+
+    /* Windows, with striped title bars */
+    .panel{background:#fff;border:2px solid #000;box-shadow:4px 4px 0 #000;padding:12px 14px 14px;margin-bottom:22px}
+    .panel>h1:first-child,.panel>h2:first-child{display:flex;align-items:center;gap:10px;margin:-12px -14px 12px;padding:3px 8px;border-bottom:2px solid #000;font-size:13px;white-space:nowrap}
+    .panel>h1:first-child::before,.panel>h1:first-child::after,
+    .panel>h2:first-child::before,.panel>h2:first-child::after{content:"";flex:1;height:11px;background:var(--stripes)}
+    .crumbs{display:inline-block;background:#fff;border:2px solid #000;padding:1px 8px;margin-bottom:14px;font-size:12px}
+    .sub{font-size:12px}
+    .note{font-size:12px;margin-top:10px}
+    .warning{font-weight:700}
+    .cap{font-size:11px;margin-top:4px}
+
+    /* Alerts, like old dialog boxes */
+    .flash{display:flex;gap:10px;align-items:center;background:#fff;border:2px solid #000;box-shadow:4px 4px 0 #000;padding:8px 12px;margin-bottom:18px}
+    .flash::before{content:"i";display:grid;place-items:center;flex:none;width:22px;height:22px;border:2px solid #000;border-radius:50%;font-weight:700}
+    .flash.error{border:4px double #000}
+    .flash.error::before{content:"!";background:#000;color:#fff}
+
+    /* Forms and buttons */
+    label{display:block;font-size:12px;margin:12px 0 4px}
+    label output{float:right;font-weight:700}
+    input[type=number],select{width:100%;background:#fff;color:#000;border:2px solid #000;border-radius:0;padding:4px 6px;font:inherit}
+    input[type=range]{width:100%;accent-color:#000}
+    button,.button{display:inline-block;background:#fff;color:#000;border:2px solid #000;border-radius:8px;padding:5px 16px;cursor:pointer;font:inherit;text-decoration:none}
+    button:hover,.button:hover{background:#000;color:#fff}
+    input[type=file]::file-selector-button{font:inherit;background:#fff;color:#000;border:2px solid #000;border-radius:8px;padding:4px 14px;margin-right:10px;cursor:pointer}
+    input[type=file]::file-selector-button:hover{background:#000;color:#fff}
+    button.primary{font-weight:700;box-shadow:0 0 0 2px #fff,0 0 0 4px #000;margin:4px}
+    button.stop{background:#000;color:#fff;font-weight:700}
+    button.stop::before{content:"■ "}
+    button.stop:hover{background:#fff;color:#000}
+    button.danger{border-style:dashed}
+    button:disabled{opacity:.55;cursor:wait}
+    .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+
+    /* Job thumbnails */
+    .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+    .card{display:block;background:#fff;border:2px solid #000;color:#000;text-decoration:none;transition:transform .05s}
+    .card:hover{box-shadow:4px 4px 0 #000;transform:translate(-2px,-2px)}
+    .card img{width:100%;height:100px;object-fit:cover;display:block;border-bottom:2px solid #000;filter:grayscale(1) contrast(1.15)}
+    .card .meta{padding:3px 6px;font-size:11px;display:flex;justify-content:space-between}
+    .tag{background:#000;color:#fff;padding:0 4px}
+
+    /* Stats */
+    .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:4px}
+    .stat{border:2px solid #000;padding:5px 8px}
+    .k{font-size:10px;text-transform:uppercase;letter-spacing:.06em}
+    .v{font-size:14px;font-weight:700}
+
+    /* Progress bar that fills with a dither */
+    progress{-webkit-appearance:none;appearance:none;width:100%;height:16px;border:2px solid #000;background:#fff;margin-top:12px}
+    progress::-webkit-progress-bar{background:#fff}
+    progress::-webkit-progress-value{background:#fff var(--d50)}
+    progress::-moz-progress-bar{background:#fff var(--d50)}
+  </style>
+</head>
+<body>
+  <nav>
+    <a class="brand" href="{{ url_for('index') }}"><span class="logo"></span>Dotter Plotter</a>
+    <a class="link {% if request.endpoint == 'index' %}active{% endif %}" href="{{ url_for('index') }}">New print</a>
+    <a class="link {% if request.endpoint in ('jobs_page', 'job_page') %}active{% endif %}" href="{{ url_for('jobs_page') }}">Jobs</a>
+    <span class="spacer"></span>
+    <a id="badge" class="badge {{ printer.state }}"
+       {% if printer.job_id %}href="{{ url_for('job_page', job_id=printer.job_id) }}"{% endif %}>{{ {"idle": "Printer idle", "printing": "Printing…", "done": "Print done",
+                         "stopped": "Print stopped", "error": "Printer error"}[printer.state] }}</a>
+  </nav>
+
+  <main>
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+    <div class="flash {{ category }}">{{ message }}</div>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <script>
+    // One status check for every page: keeps the nav badge up to date, and lets a
+    // page react too by defining window.onStatus(status). Faster while printing.
+    const STATUS_URL = "{{ url_for('status') }}";
+    const JOB_URL = "{{ url_for('job_page', job_id='00000000-0000-0000-0000-000000000000') }}";
+
+    function badgeText(s) {
+      if (s.state === "printing" && s.dots_total) {
+        return `Printing ${Math.floor(100 * s.dots_done / s.dots_total)}%`;
+      }
+      return { idle: "Printer idle", printing: "Printing…", done: "Print done",
+               stopped: "Print stopped", error: "Printer error" }[s.state];
+    }
+
+    async function pollStatus() {
+      let s;
+      try {
+        s = await (await fetch(STATUS_URL)).json();
+      } catch {
+        setTimeout(pollStatus, 5000);  // server restarting? try again later
+        return;
+      }
+      const badge = document.getElementById("badge");
+      badge.className = "badge " + s.state;
+      badge.textContent = badgeText(s);
+      badge.title = s.message || "";
+      if (s.job_id) badge.href = JOB_URL.replace("00000000-0000-0000-0000-000000000000", s.job_id);
+
+      if (window.onStatus) window.onStatus(s);
+      setTimeout(pollStatus, s.state === "printing" ? 1000 : 4000);
+    }
+    pollStatus();
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

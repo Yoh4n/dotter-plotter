@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "_cards.html" import job_cards %}
+{% block title %}Jobs{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <h1>Jobs</h1>
+  {% if jobs_list %}
+  <div class="sub" style="margin-bottom:12px">{{ jobs_list|length }} job{{ "s" if jobs_list|length != 1 }}, newest first.</div>
+  {{ job_cards(jobs_list) }}
+  {% else %}
+  <p class="sub">No jobs yet.</p>
+  <a class="button" href="{{ url_for('index') }}">Upload a photo</a>
+  {% endif %}
+</section>
+{% endblock %}
