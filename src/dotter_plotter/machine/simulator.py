@@ -9,13 +9,14 @@ import time
 
 from PIL import Image, ImageDraw
 
-from dotter_plotter.config import PH, PW, RELEASE_MS, SETTLE_MS, SPEED_MM_S
+from dotter_plotter.config import MAX_PH, MAX_PW, RELEASE_MS, SETTLE_MS, SPEED_MM_S
 from dotter_plotter.machine.limits import check_dot, check_move
 
 
 class SimMachine:
-    def __init__(self, ppm=12, dot_mm=0.3, time_scale=0.0, show_path=False):
+    def __init__(self, pw=MAX_PW, ph=MAX_PH, ppm=12, dot_mm=0.3, time_scale=0.0, show_path=False):
         """
+        pw, ph:     print area in mm (sets the image size)
         ppm:        image pixels per mm
         dot_mm:     drawn dot diameter
         time_scale: 0 = instant, 1 = real time, 0.05 = 20x faster than real
@@ -26,7 +27,7 @@ class SimMachine:
         self.time_scale = time_scale
         self.show_path = show_path
 
-        size = (round(PW * ppm) + 1, round(PH * ppm) + 1)
+        size = (round(pw * ppm) + 1, round(ph * ppm) + 1)
         self.image = Image.new("RGB", size, "white")
         self.draw = ImageDraw.Draw(self.image)
 

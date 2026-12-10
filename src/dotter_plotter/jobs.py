@@ -4,12 +4,13 @@ The web routes call start_print() / stop_print() and read `status`.
 Only one print can run: the `printing` lock is held for the whole print.
 """
 
+import json
 import threading
 import time
 
 import numpy as np
 
-from dotter_plotter.config import JOBS_DIR, MACHINE, SIM_TIME_SCALE
+from dotter_plotter.config import JOBS_DIR, MACHINE, SIM_TIME_SCALE, print_area
 from dotter_plotter.machine.simulator import SimMachine
 from dotter_plotter.planner.planner import Dot, Move, plan
 
@@ -40,26 +41,28 @@ def stop_print():
     stop_requested.set()
 
 
-def make_machine():
+def make_machine(pw, ph):
     if MACHINE == "pi":
         # Imported here, not at the top, so the Mac never needs the GPIO libraries.
         from dotter_plotter.machine.pi import PiMachine
 
         return PiMachine()
-    return SimMachine(time_scale=SIM_TIME_SCALE)
+    return SimMachine(pw, ph, time_scale=SIM_TIME_SCALE)
 
 
 def run_print(job_id):
     job_dir = JOBS_DIR / str(job_id)
     machine = drawing = None
     try:
-        commands = plan(np.load(job_dir / "dots.npy"))
+        settings = json.loads((job_dir / "settings.json").read_text())
+        pw, ph = print_area(settings.get("card"))
+        commands = plan(np.load(job_dir / "dots.npy"), pw, ph)
         status["dots_total"] = sum(isinstance(c, Dot) for c in commands)
 
-        machine = make_machine()
+        machine = make_machine(pw, ph)
         # The progress picture always comes from a simulator. With the real
         # machine, an instant simulator follows along just to draw it.
-        drawing = machine if isinstance(machine, SimMachine) else SimMachine()
+        drawing = machine if isinstance(machine, SimMachine) else SimMachine(pw, ph)
         targets = [machine] if drawing is machine else [machine, drawing]
 
         for m in targets:

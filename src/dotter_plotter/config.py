@@ -6,13 +6,28 @@ PROJECT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_DIR / "data"
 JOBS_DIR = DATA_DIR / "jobs"
 
-# Print area on the paper, in mm. (0, 0) is the image's top-left corner.
-PW, PH = 92.0, 50.0
+# Paper: US index cards, landscape (width x height) in mm.
+CARD_SIZES = {
+    "3×5 in": (127.0, 76.2),
+    "4×6 in": (152.4, 101.6),
+    "5×8 in": (203.2, 127.0),
+}
+DEFAULT_CARD = "3×5 in"
+MARGIN_MM = 5.0  # blank border on every side of the card
+
+
+def print_area(card):
+    """Print area in mm for a card name. (0, 0) is the area's top-left corner."""
+    w, h = CARD_SIZES.get(card, CARD_SIZES[DEFAULT_CARD])
+    return w - 2 * MARGIN_MM, h - 2 * MARGIN_MM
+
+
+# The machine never moves outside the biggest print area.
+MAX_PW, MAX_PH = print_area("5×8 in")
 
 # Planner settings (from the old Marker Printer firmware; tune on the new machine).
 X_PRELOAD_MM = 5.0         # approach every column from this far left (backlash)
 X_LEFT_CLEARANCE_MM = 2.5  # max travel left of the image edge (paper clamp)
-PARK_X_MM, PARK_Y_MM = PW / 2, PH / 2
 
 # --- Hardware: Pi 4, 28BYJ-48 + ULN2003, rack and pinion ------------------
 # Values marked TBD are placeholders until the parts are chosen and measured.
@@ -65,10 +80,3 @@ SPEED_MM_S = MAX_STEPS_PER_S / min(X_STEPS_PER_MM, Y_STEPS_PER_MM)
 
 # Simulator speed: 0 = instant, 1 = real time, 0.05 = 20x faster than real.
 SIM_TIME_SCALE = 0.05
-
-PAPER_SIZES = {
-    "A4": (210.0, 297.0),
-    "A5": (148.0, 210.0),
-    "A6": (105.0, 148.0),
-    "Mini plotter": (92.0, 50.0),
-}

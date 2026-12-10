@@ -16,7 +16,7 @@
       <button type="button" data-tab="preview" {% if not job.has_preview %}disabled title="Make a preview first"{% endif %}>Preview</button>
       <button type="button" data-tab="printed" {% if not job.has_printed %}hidden{% endif %}>Printed</button>
     </div>
-    <img id="view" class="view" alt="">
+    <img id="view" class="view" alt="" style="aspect-ratio:{{ area[0] }}/{{ area[1] }}">
     <div class="cap" id="view-cap"></div>
 
     <div id="progress" hidden>
@@ -30,6 +30,14 @@
     <section class="panel">
       <h2>1. Adjust</h2>
       <form id="preview-form" action="{{ url_for('job_preview', job_id=job.id) }}" method="post">
+        <label>Card size</label>
+        <select name="card">
+          {% for name in cards %}
+          <option {% if name == card %}selected{% endif %}>{{ name }}</option>
+          {% endfor %}
+        </select>
+        <div class="hint">US index card, landscape. Prints {{ area[0] | round(1) }} × {{ area[1] | round(1) }} mm, leaving a small border.</div>
+
         <label>Dots across <output id="x-out"></output></label>
         <input name="x" id="x" type="range" min="20" max="300" step="10" value="{{ settings.x or 200 }}">
         <div class="hint">More dots: more detail, longer print.</div>
@@ -40,7 +48,7 @@
           <option {% if d == settings.dither %}selected{% endif %}>{{ d }}</option>
           {% endfor %}
         </select>
-        <div class="hint">Floyd-Steinberg looks most natural. Jarvis-Judice-Ninke is smoother but slower. Bayer is a regular pattern. Threshold is pure black / white.</div>
+        <div class="hint">Floyd-Steinberg looks most natural. Jarvis-Judice-Ninke is smoother but slower. Bayer is a regular pattern. Blue noise is even but organic, with no grid look and no worms. Threshold is pure black / white.</div>
 
         <label>Contrast <output id="contrast-out"></output></label>
         <input name="contrast" id="contrast" type="range" min="-100" max="100" step="5" value="{{ settings.contrast or 0 }}">
@@ -97,7 +105,7 @@
   .tabs{display:flex;margin-bottom:-2px}
   .tabs button{border-radius:0;padding:3px 12px;font-size:12px;margin-right:-2px}
   .tabs button.active{background:#000;color:#fff}
-  .view{width:100%;display:block;background:#fff;border:2px solid #000;aspect-ratio:92/50;object-fit:contain}
+  .view{width:100%;display:block;background:#fff;border:2px solid #000;object-fit:contain}
   .hint{font-size:11px;color:#444;margin-top:4px}
 </style>
 {% endblock %}

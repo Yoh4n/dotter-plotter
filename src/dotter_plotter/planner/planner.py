@@ -8,11 +8,7 @@ import math
 from dataclasses import dataclass
 
 from dotter_plotter.config import (
-    PARK_X_MM,
-    PARK_Y_MM,
-    PH,
     PULSE_US,
-    PW,
     RELEASE_MS,
     SETTLE_MS,
     SPEED_MM_S,
@@ -32,17 +28,18 @@ class Dot:
     pulse_us: int
 
 
-def plan(dots):
-    """dots: 2D bool array, shape (rows, cols). Returns a list of Move/Dot."""
+def plan(dots, pw, ph):
+    """dots: 2D bool array, shape (rows, cols), spread over a pw x ph mm area.
+    Returns a list of Move/Dot. Starts and ends parked in the middle."""
     rows, cols = dots.shape
     if not dots.any():
         raise ValueError("Nothing to print: the image has no dots.")
 
-    dx = PW / max(cols - 1, 1)
-    dy = PH / max(rows - 1, 1)
+    dx = pw / max(cols - 1, 1)
+    dy = ph / max(rows - 1, 1)
 
     commands = []
-    y_now = PARK_Y_MM
+    y_now = ph / 2
 
     for col in range(cols):
         ys = dots[:, col].nonzero()[0]
@@ -66,13 +63,14 @@ def plan(dots):
             commands.append(Move(x, y_now))
             commands.append(Dot(PULSE_US))
 
-    commands.append(Move(PARK_X_MM, PARK_Y_MM))
+    commands.append(Move(pw / 2, ph / 2))
     return commands
 
 
 def summarize(commands):
     """Dot count, travel distance and a rough time estimate for a plan."""
-    x, y = PARK_X_MM, PARK_Y_MM
+    park = commands[-1]  # every plan starts and ends parked at the same spot
+    x, y = park.x, park.y
     travel_mm = 0.0
     dot_count = 0
     dot_s = 0.0

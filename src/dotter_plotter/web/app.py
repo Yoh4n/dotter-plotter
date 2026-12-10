@@ -19,13 +19,13 @@ from flask import (
 from PIL import Image, ImageOps
 
 from dotter_plotter import jobs
-from dotter_plotter.config import JOBS_DIR, PH, PW
+from dotter_plotter.config import CARD_SIZES, DEFAULT_CARD, JOBS_DIR, print_area
 from dotter_plotter.imaging.dither import black_quantize
 from dotter_plotter.imaging.prepare import apply_adjustments, prepare, sample
 from dotter_plotter.imaging.preview import render_black
 from dotter_plotter.planner.planner import plan, summarize
 
-DITHERS = ("Floyd-Steinberg", "Jarvis-Judice-Ninke", "Bayer 8×8", "None / threshold")
+DITHERS = ("Floyd-Steinberg", "Jarvis-Judice-Ninke", "Bayer 8×8", "Blue noise 128×128", "None / threshold")
 MAX_UPLOAD_MB = 10
 
 
@@ -86,12 +86,13 @@ def create_app():
             abort(404)
         settings_file = job_dir / "settings.json"
         settings = json.loads(settings_file.read_text()) if settings_file.exists() else {}
+        pw, ph = print_area(settings.get("card"))
 
         summary, plan_error = None, None
         dots_file = job_dir / "dots.npy"
         if dots_file.exists():
             try:
-                summary = summarize(plan(np.load(dots_file)))
+                summary = summarize(plan(np.load(dots_file), pw, ph))
             except ValueError as e:
                 plan_error = str(e)
 
@@ -100,6 +101,9 @@ def create_app():
             job=job_info(job_dir),
             settings=settings,
             dithers=DITHERS,
+            cards=CARD_SIZES,
+            card=settings.get("card", DEFAULT_CARD),
+            area=(pw, ph),
             summary=summary,
             plan_error=plan_error,
             busy=jobs.printing.locked(),
@@ -142,22 +146,25 @@ def create_app():
             flash("Dots across, contrast and brightness must be numbers.", "error")
             return redirect(url_for("job_page", job_id=job_id))
 
+        card = f.get("card") if f.get("card") in CARD_SIZES else DEFAULT_CARD
+        pw, ph = print_area(card)
         settings = {
+            "card": card,
             "x": x,
-            "y": round((x - 1) * PH / PW) + 1,
+            "y": round((x - 1) * ph / pw) + 1,
             "dither": f.get("dither") if f.get("dither") in DITHERS else DITHERS[0],
             "contrast": contrast,
             "brightness": brightness,
         }
 
-        img = prepare(Image.open(job_dir / "original.png"), PW, PH)
+        img = prepare(Image.open(job_dir / "original.png"), pw, ph)
         img = apply_adjustments(
             img, contrast=settings["contrast"], brightness=settings["brightness"]
         )
         rgb = sample(img, settings["x"], settings["y"], "Bilinear")
         dots = black_quantize(rgb, settings["dither"])
         preview = render_black(
-            dots, PW, PH, settings["x"], settings["y"], dot=0.3, gain=0.0, ppm=12
+            dots, pw, ph, settings["x"], settings["y"], dot=0.3, gain=0.0, ppm=12
         )
 
         preview.save(job_dir / "preview.png")

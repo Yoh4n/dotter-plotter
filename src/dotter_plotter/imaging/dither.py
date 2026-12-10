@@ -1,4 +1,6 @@
 import math
+from functools import cache
+from pathlib import Path
 
 import numpy as np
 
@@ -17,6 +19,77 @@ BAYER8 = np.array(
 ) / 64.0
 
 
+BLUE_NOISE_FILE = Path(__file__).with_name("blue_noise_128.npy")
+
+
+def make_blue_noise(size=128, sigma=1.5, seed=0):
+    """Void-and-cluster (Ulichney 1993): rank every pixel 0..n-1 so that the
+    first k ranks are always as evenly spread out as possible, for any k."""
+    rng = np.random.default_rng(seed)
+    n = size * size
+
+    # Gaussian "energy" kernel centred on (0, 0). Distances wrap around the
+    # edges so the finished tile repeats without visible seams.
+    d = np.minimum(np.arange(size), size - np.arange(size))
+    kernel = np.exp(-(d[:, None] ** 2 + d[None, :] ** 2) / (2 * sigma**2))
+
+    def toggle(ones, energy, i, on):
+        ones.flat[i] = on
+        energy += (1 if on else -1) * np.roll(kernel, divmod(i, size), axis=(0, 1))
+
+    def tightest_cluster(ones, energy):  # the "1" with the most crowded neighbourhood
+        return np.where(ones, energy, -np.inf).argmax()
+
+    def largest_void(ones, energy):  # the "0" with the emptiest neighbourhood
+        return np.where(ones, np.inf, energy).argmin()
+
+    # 1. Scatter 10% random dots, then keep moving the most crowded dot into
+    #    the biggest gap until that no longer changes anything.
+    ones = np.zeros((size, size), dtype=bool)
+    energy = np.zeros((size, size))
+    for i in rng.choice(n, n // 10, replace=False):
+        toggle(ones, energy, i, True)
+    while True:
+        c = tightest_cluster(ones, energy)
+        toggle(ones, energy, c, False)
+        v = largest_void(ones, energy)
+        toggle(ones, energy, v, True)
+        if v == c:
+            break
+
+    ranks = np.zeros(n, dtype=np.uint16)
+    start = int(ones.sum())
+
+    # 2. Ranks below `start`: peel dots off the starting pattern, most crowded first.
+    o, e = ones.copy(), energy.copy()
+    for rank in range(start - 1, -1, -1):
+        c = tightest_cluster(o, e)
+        toggle(o, e, c, False)
+        ranks[c] = rank
+
+    # 3. Ranks from `start` up: fill the biggest gap each time.
+    for rank in range(start, n):
+        v = largest_void(ones, energy)
+        toggle(ones, energy, v, True)
+        ranks[v] = rank
+
+    return ranks.reshape(size, size)
+
+
+@cache
+def blue_noise():
+    # Generating takes a few seconds (minutes on a Pi Zero), so do it once
+    # and keep the result next to this file.
+    if not BLUE_NOISE_FILE.exists():
+        np.save(BLUE_NOISE_FILE, make_blue_noise())
+    ranks = np.load(BLUE_NOISE_FILE)
+    return (ranks.astype(np.float32) + 0.5) / ranks.size
+
+
+def tile(matrix, h, w):
+    th, tw = matrix.shape
+    return np.tile(matrix, (math.ceil(h / th), math.ceil(w / tw)))[:h, :w]
+
 
 def black_quantize(rgb, dither, k_balance=100.0):
     gray = np.mean(rgb, axis=2)
@@ -29,11 +102,9 @@ def black_quantize(rgb, dither, k_balance=100.0):
     if dither == "None / threshold":
         return (strength >= 0.5).astype(np.uint8)[:, :, None]
 
-    if dither == "Bayer 8×8":
-        h, w = gray.shape
-        noise = np.tile(
-            BAYER8, (math.ceil(h / 8), math.ceil(w / 8))
-        )[:h, :w]
+    if dither in ("Bayer 8×8", "Blue noise 128×128"):
+        matrix = BAYER8 if dither == "Bayer 8×8" else blue_noise()
+        noise = tile(matrix, *gray.shape)
         return (strength > noise).astype(np.uint8)[:, :, None]
 
     kernel = JJN if dither == "Jarvis-Judice-Ninke" else FLOYD_STEINBERG

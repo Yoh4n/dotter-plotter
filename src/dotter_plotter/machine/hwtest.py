@@ -72,9 +72,9 @@ def calibrate(m, args):
 def grid(m, args):
     """10 x 10 dots, 5 mm apart, through the normal planner (preload included).
     Measure it: 45 mm corner to corner, straight lines, columns lined up."""
-    dots = np.zeros((51, 93), bool)  # 1 mm grid over the 92 x 50 mm area
+    dots = np.zeros((51, 51), bool)  # 1 mm grid over a 50 x 50 mm area
     dots[0:50:5, 0:50:5] = True      # every 5th mm -> 10 x 10 dots
-    commands = plan(dots)
+    commands = plan(dots, 50, 50)
     m.home()
     for cmd in commands:
         if isinstance(cmd, Move):
