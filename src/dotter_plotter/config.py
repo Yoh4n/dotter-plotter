@@ -73,7 +73,7 @@ HOME_Y_MM = -5.0
 MACHINE = "sim"
 
 # --- Timing (time estimate and simulator) ---------------------------------
-PULSE_US = 2500
+PULSE_US = 10000
 SETTLE_MS = 40              # from the servo printer; steppers can probably go much lower
 RELEASE_MS = 40
 SPEED_MM_S = MAX_STEPS_PER_S / min(X_STEPS_PER_MM, Y_STEPS_PER_MM)
