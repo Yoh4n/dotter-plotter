@@ -1,0 +1,5 @@
+.mcp-backups/
+*-backups/
+*.lck
+fp-info-cache
+dotter_driver_drc_violations.json
