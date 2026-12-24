@@ -2,6 +2,8 @@
 
     uv run python -m dotter_plotter.machine.hwtest switches
     uv run python -m dotter_plotter.machine.hwtest solenoid 5
+    uv run python -m dotter_plotter.machine.hwtest rate        (sweep 2..30 Hz)
+    uv run python -m dotter_plotter.machine.hwtest rate 12     (just 12 Hz)
     uv run python -m dotter_plotter.machine.hwtest spin X 2048
     uv run python -m dotter_plotter.machine.hwtest home
     uv run python -m dotter_plotter.machine.hwtest calibrate X 50
@@ -39,6 +41,23 @@ def solenoid(m, args):
         time.sleep(c.PULSE_US / 1_000_000)
         m.solenoid.off()
         time.sleep(1)
+
+
+def rate(m, args):
+    """Fire bursts of 10 pulses at rising speeds. Watch the pen: the fastest rate
+    where every pulse still makes a full stroke (and fully returns) is your limit."""
+    pulse = c.PULSE_US / 1_000_000
+    for hz in [args.hz] if args.hz else [2, 4, 6, 8, 10, 12, 15, 20, 25, 30]:
+        gap = 1 / hz - pulse  # time off between pulses
+        if gap <= 0:
+            print(f"{hz} Hz: impossible, PULSE_US alone is {c.PULSE_US} us")
+            break
+        input(f"{hz:>2} Hz  (on {pulse * 1000:.1f} ms, off {gap * 1000:.1f} ms)  Enter to fire...")
+        for _ in range(10):
+            m.solenoid.on()
+            time.sleep(pulse)
+            m.solenoid.off()
+            time.sleep(gap)
 
 
 def spin(m, args):
@@ -89,6 +108,7 @@ def main():
     sub = p.add_subparsers(dest="test", required=True)
     sub.add_parser("switches")
     sub.add_parser("solenoid").add_argument("count", type=int, nargs="?", default=3)
+    sub.add_parser("rate").add_argument("hz", type=float, nargs="?")
     s = sub.add_parser("spin")
     s.add_argument("axis", choices=["X", "Y"])
     s.add_argument("steps", type=int)
