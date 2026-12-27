@@ -8,3 +8,7 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Print jobs (uploads and results) stay on the machine that made them
+data/jobs/*
+!data/jobs/.gitkeep
